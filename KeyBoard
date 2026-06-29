@@ -1,0 +1,342 @@
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+   Name = "🔥 NEXA HUB X",
+   Icon = "flame",
+   LoadingTitle = "NEXA HUB X",
+   LoadingSubtitle = "by tyking hub",
+   ShowText = "Rayfield",
+   Theme = "Dark",
+   ToggleUIKeybind = "K",
+   KeySystem = true,
+   KeySettings = {
+      Title = "🔐 NEXA MIERDA",
+      Subtitle = "PON LA CLAVE",
+      Note = "🔑 CLAVE: NEXXAMIERDA (SOLO PARA TI JARED, YA LUEGO CAMBIO LA KEY",
+      FileName = "NexaKey",
+      SaveKey = false,
+      Key = {"NEXXAMIERDA"}
+   }
+})
+
+-- PESTAÑAS
+local Home = Window:CreateTab("🏠 Home", "home")
+local Farm = Window:CreateTab("⚔️ Farm", "sword")
+local World = Window:CreateTab("🌍 World", "globe")
+
+-- HOME
+Home:CreateLabel("🔥 NEXA CHUPAME LA VERGA", "flame", Color3.fromRGB(255, 50, 50), false)
+Home:CreateLabel("💀 BODYVELOCITY", "skull", Color3.fromRGB(100, 255, 100), false)
+Home:CreateDivider()
+Home:CreateParagraph({
+    Title = "💀 RUTA EXACTA",
+    Content = "Usa BodyVelocity para ir recto a cada coordenada."
+})
+Home:CreateDivider()
+Home:CreateLabel("👥 AMIGOS:", "users", Color3.fromRGB(255, 255, 255), false)
+Home:CreateLabel("   🟢 Jared", "circle", Color3.fromRGB(100, 255, 100), false)
+Home:CreateLabel("   🟢 Javier", "circle", Color3.fromRGB(100, 255, 100), false)
+Home:CreateLabel("   🟢 Alexander", "circle", Color3.fromRGB(100, 255, 100), false)
+
+Home:CreateLabel("📌 ESTADO:", "info", Color3.fromRGB(255, 200, 100), false)
+local statusLabel = Home:CreateLabel("🔴 DETENIDO", "circle", Color3.fromRGB(255, 50, 50), false)
+
+-- ========================================
+-- VARIABLES
+-- ========================================
+local player = game.Players.LocalPlayer
+local char = player.Character or player.CharacterAdded:Wait()
+local hrp = char:WaitForChild("HumanoidRootPart")
+local humanoid = char:WaitForChild("Humanoid")
+
+local speed = 250
+local wins = 0
+local running = false
+local conn = nil
+local point = 1
+local velocity = nil
+local gyro = nil
+
+-- ========================================
+-- COORDENADAS
+-- ========================================
+local route = {
+    Vector3.new(-1430.03, -153.91, -868.16),
+    Vector3.new(-1423.85, -63.53, -528.17),
+    Vector3.new(-1452.19, -58.86, -423.33),
+    Vector3.new(-1455.38, -51.36, -305.63),
+    Vector3.new(-1442.96, -51.82, -204.03),
+    Vector3.new(-1451.61, -50.79, 7.14),
+    Vector3.new(-1453.47, -51.28, 85.02),
+    Vector3.new(-1451.54, 96.06, 92.42),
+    Vector3.new(-1446.76, 222.16, 141.97),
+    Vector3.new(-1449.44, 222.18, 273.90),
+    Vector3.new(-1452.24, 376.34, 629.79),
+    Vector3.new(-1456.20, 220.33, 451.89),
+    Vector3.new(-1453.89, 220.96, 610.24),
+    Vector3.new(-1454.60, 365.85, 604.86),
+    Vector3.new(-1468.06, 365.13, 499.31),
+    Vector3.new(-1346.33, 366.71, 509.70),
+    Vector3.new(-1244.45, 336.49, 507.11),
+    Vector3.new(-1238.58, 328.95, 588.50),
+    Vector3.new(-1243.07, 334.10, 679.23),
+    Vector3.new(-1216.96, 351.04, 833.33),
+    Vector3.new(-1367.70, 371.00, 847.04),
+    Vector3.new(-1400.47, 369.10, 812.75),
+    Vector3.new(-1402.87, 379.58, 730.25),
+    Vector3.new(-1398.29, 538.13, 740.37),
+    Vector3.new(-1429.58, 539.69, 758.07),
+}
+
+print("✅ Ruta cargada con " .. #route .. " puntos")
+
+-- ========================================
+-- NOCLIP + INMORTAL
+-- ========================================
+local function enableNoclip()
+    char = player.Character or player.CharacterAdded:Wait()
+    hrp = char:WaitForChild("HumanoidRootPart")
+    humanoid = char:WaitForChild("Humanoid")
+    humanoid:SetStateEnabled(Enum.HumanoidStateType.Physics, false)
+    humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") then
+            part.CanCollide = false
+        end
+    end
+end
+enableNoclip()
+
+player.CharacterAdded:Connect(function()
+    wait(0.1)
+    enableNoclip()
+    if running then
+        point = 1
+    end
+end)
+
+-- ========================================
+-- FLOTADOR (SOLO EMERGENCIA)
+-- ========================================
+local function emergencyFloat()
+    if not hrp or not hrp.Parent then return end
+    if hrp.Position.Y < -5 then
+        local bv = Instance.new("BodyVelocity")
+        bv.Velocity = Vector3.new(0, 100, 0)
+        bv.MaxForce = Vector3.new(0, 9e9, 0)
+        bv.Parent = hrp
+        spawn(function()
+            wait(0.05)
+            if bv and bv.Parent then bv:Destroy() end
+        end)
+    end
+end
+
+-- ========================================
+-- MOVERSE CON BODYVELOCITY (RECTA A LA COORDENADA)
+-- ========================================
+local function moveToTarget(target)
+    if not running then return end
+    if not hrp or not hrp.Parent then
+        enableNoclip()
+        return
+    end
+    
+    local distance = (hrp.Position - target).Magnitude
+    
+    if distance < 5 then
+        point = point + 1
+        if point > #route then
+            wins = wins + 1
+            print("🏆 Win #" .. wins)
+            statusLabel:Set("✅ WIN #" .. wins)
+            point = 1
+            hrp.CFrame = CFrame.new(route[1] + Vector3.new(0, 10, 0))
+        end
+        return
+    end
+    
+    if not velocity or not velocity.Parent then
+        velocity = Instance.new("BodyVelocity")
+        velocity.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+        velocity.Parent = hrp
+    end
+    
+    if not gyro or not gyro.Parent then
+        gyro = Instance.new("BodyGyro")
+        gyro.P = 9e4
+        gyro.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+        gyro.CFrame = hrp.CFrame
+        gyro.Parent = hrp
+    end
+    
+    local dir = (target - hrp.Position).Unit
+    velocity.Velocity = dir * speed
+    gyro.CFrame = CFrame.new(hrp.Position, target)
+    
+    emergencyFloat()
+end
+
+-- ========================================
+-- INICIAR
+-- ========================================
+local function startFarm()
+    if running then return end
+    enableNoclip()
+    running = true
+    point = 1
+    statusLabel:Set("🟢 CORRIENDO")
+    print("🚀 Auto-Run iniciado (BodyVelocity)")
+    
+    conn = game:GetService("RunService").Heartbeat:Connect(function()
+        if not running then
+            conn:Disconnect()
+            if velocity then velocity:Destroy() end
+            if gyro then gyro:Destroy() end
+            return
+        end
+        if not hrp or not hrp.Parent then
+            enableNoclip()
+            return
+        end
+        if point <= #route then
+            moveToTarget(route[point])
+        end
+    end)
+end
+
+-- ========================================
+-- DETENER
+-- ========================================
+local function stopFarm()
+    running = false
+    if conn then
+        conn:Disconnect()
+        conn = nil
+    end
+    if velocity then velocity:Destroy(); velocity = nil end
+    if gyro then gyro:Destroy(); gyro = nil end
+    humanoid.WalkSpeed = 16
+    statusLabel:Set("🔴 DETENIDO")
+    print("⏹️ Auto-Run detenido")
+end
+
+-- ========================================
+-- REMOVE OBSTACLES
+-- ========================================
+local function removeObstacles()
+    local words = {"lavavollide","touch","lava","kill","chocolate","trampa","trap","muerte","mortal","death","spike","fire","veneno","damage","hurt","danger","boss","killpart","lavaa"}
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("BasePart") and obj ~= hrp and obj.Parent ~= char then
+            local name = obj.Name:lower()
+            for _, word in ipairs(words) do
+                if string.find(name, word) then
+                    pcall(function()
+                        obj.CanCollide = false
+                        obj.Transparency = 1
+                        if obj:FindFirstChild("TouchInterest") then
+                            obj.TouchInterest:Destroy()
+                        end
+                    end)
+                end
+            end
+        end
+    end
+    statusLabel:Set("🧹 ELIMINADOS")
+    wait(0.5)
+    statusLabel:Set("🔴 DETENIDO")
+    print("🧹 Obstáculos eliminados")
+end
+
+-- ========================================
+-- VEL 250
+-- ========================================
+local function setSpeed250()
+    speed = 250
+    statusLabel:Set("⚡ 250")
+    wait(0.5)
+    statusLabel:Set("🔴 DETENIDO")
+    print("⚡ Velocidad: 250")
+end
+
+-- ========================================
+-- ANTI-AFK + FULLBRIGHT
+-- ========================================
+local function antiAFK()
+    local vu = game:GetService("VirtualUser")
+    game:GetService("Players").LocalPlayer.Idled:Connect(function()
+        vu:Button2Down(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+        wait(1)
+        vu:Button2Up(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+    end)
+end
+antiAFK()
+
+local function fullBright()
+    local lighting = game:GetService("Lighting")
+    lighting.Ambient = Color3.new(1, 1, 1)
+    lighting.Brightness = 2
+    lighting.GlobalShadows = false
+    lighting.FogEnd = 100000
+    lighting.FogStart = 0
+end
+fullBright()
+
+-- ========================================
+-- BOTONES
+-- ========================================
+Farm:CreateButton({
+    Name = "▶️ INICIAR FARM",
+    Callback = function()
+        startFarm()
+    end
+})
+
+Farm:CreateButton({
+    Name = "⏹️ DETENER FARM",
+    Callback = function()
+        stopFarm()
+    end
+})
+
+Farm:CreateButton({
+    Name = "⚡ VELOCIDAD 250",
+    Callback = function()
+        setSpeed250()
+    end
+})
+
+Farm:CreateButton({
+    Name = "🧹 REMOVER OBSTÁCULOS",
+    Callback = function()
+        removeObstacles()
+    end
+})
+
+World:CreateSlider({
+    Name = "⚡ VELOCIDAD",
+    Range = {16, 350},
+    Increment = 10,
+    CurrentValue = 250,
+    Callback = function(value)
+        speed = value
+        print("⚡ Velocidad: " .. value)
+    end
+})
+
+World:CreateButton({
+    Name = "🔄 REINICIAR PERSONAJE",
+    Callback = function()
+        player.Character:BreakJoints()
+        wait(0.5)
+        enableNoclip()
+        if running then
+            point = 1
+        end
+        print("🧹 Personaje reiniciado")
+    end
+})
+
+print("✅ NEXA HUB X CARGADO")
+print("🔑 Clave: NEXXAMIERDA")
+print("🚀 BodyVelocity: sigue la ruta exacta")
